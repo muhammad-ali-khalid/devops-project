@@ -1,20 +1,23 @@
-﻿{
-    "name":  "devops-project",
-    "version":  "1.0.0",
-    "description":  "",
-    "main":  "index.js",
-    "scripts":  {
-                    "start":  "concurrently --names BACKEND,FRONTEND --prefix-colors blue,green \"npm start --prefix backend\" \"npm start --prefix frontend\"",
-                    "start:backend":  "npm start --prefix backend",
-                    "start:frontend":  "npm start --prefix frontend"
-                },
-    "keywords":  [
-
-                 ],
-    "author":  "",
-    "license":  "ISC",
-    "type":  "commonjs",
-    "devDependencies":  {
-                            "concurrently":  "^10.0.7"
-                        }
+{
+  "name": "devops-project",
+  "version": "1.0.0",
+  "description": "Poll & Quick Vote — monorepo root (repo-wide tooling)",
+  "scripts": {
+    "start": "concurrently --names BACKEND,FRONTEND --prefix-colors blue,green \"npm start --prefix backend\" \"npm start --prefix frontend\"",
+    "start:backend": "npm start --prefix backend",
+    "start:frontend": "npm start --prefix frontend",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "npm run lint --prefix backend && npm run lint --prefix frontend",
+    "test": "npm run test:ci --prefix backend && npm run test:ci --prefix frontend"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "concurrently": "^10.0.7",
+    "prettier": "3.6.2"
+  },
+  "private": true
 }

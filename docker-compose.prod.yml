@@ -1,0 +1,72 @@
+# Production stack for the EC2 instances in the Auto Scaling Group.
+# Run by scripts/deploy.sh — never by hand with real values on the command line.
+#
+# Required environment (exported by deploy.sh, never committed):
+#   ECR_REGISTRY   <account>.dkr.ecr.ap-southeast-2.amazonaws.com
+#   FRONTEND_IMAGE_TAG / BACKEND_IMAGE_TAG
+#                  immutable tags (git commit SHAs) — set independently per service,
+#                  so one service can be deployed or rolled back without the other
+#   MONGODB_URI    read at deploy time from AWS Secrets Manager
+#   AWS_REGION     used by the awslogs driver
+#   INSTANCE_ID    used to name CloudWatch log streams
+# Optional (from SSM Parameter Store /poll-app/config/*): POLL_TTL_DAYS
+#
+# MongoDB is NOT run here: every instance in the ASG shares one external
+# database (MongoDB Atlas), whose connection string lives in Secrets Manager.
+name: poll-app
+
+x-hardening: &hardening
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  networks:
+    - poll-net
+
+services:
+  backend:
+    <<: *hardening
+    image: ${ECR_REGISTRY:?ECR_REGISTRY is required}/poll-backend:${BACKEND_IMAGE_TAG:?BACKEND_IMAGE_TAG is required}
+    environment:
+      NODE_ENV: production
+      PORT: '5000'
+      MONGODB_URI: ${MONGODB_URI:?MONGODB_URI is required (Secrets Manager)}
+      POLL_TTL_DAYS: ${POLL_TTL_DAYS:-7}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-}
+      SIMULATE_ERROR: ${SIMULATE_ERROR:-false}
+    ports:
+      - '5000:5000' # ALB backend target group (only the ALB SG may connect)
+    mem_limit: 512m
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:-ap-southeast-2}
+        awslogs-group: /poll-app/backend
+        awslogs-stream: ${INSTANCE_ID:-unknown}/backend
+        awslogs-create-group: 'false'
+
+  frontend:
+    <<: *hardening
+    image: ${ECR_REGISTRY:?ECR_REGISTRY is required}/poll-frontend:${FRONTEND_IMAGE_TAG:?FRONTEND_IMAGE_TAG is required}
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+    ports:
+      - '3000:3000' # ALB frontend target group
+    mem_limit: 256m
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:-ap-southeast-2}
+        awslogs-group: /poll-app/frontend
+        awslogs-stream: ${INSTANCE_ID:-unknown}/frontend
+        awslogs-create-group: 'false'
+
+networks:
+  poll-net:
+    driver: bridge

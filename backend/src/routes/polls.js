@@ -5,7 +5,10 @@ const PollModel = require('../models/Poll');
 const { calculatePollResults } = require('../helpers/pollResults');
 const { generateSlug } = require('../helpers/slugGenerator');
 const { generateToken } = require('../helpers/tokenGenerator');
-const { validateCreatePoll, validateVote } = require('../validators/pollValidator');
+const {
+  validateCreatePoll,
+  validateVote,
+} = require('../validators/pollValidator');
 
 const router = express.Router();
 
@@ -29,7 +32,13 @@ router.post('/polls', async (req, res, next) => {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const slug = generateSlug();
       try {
-        poll = await new PollModel({ slug, question, options, expiresAt, creatorToken }).save();
+        poll = await new PollModel({
+          slug,
+          question,
+          options,
+          expiresAt,
+          creatorToken,
+        }).save();
         break;
       } catch (err) {
         if (err.code === 11000) continue;
@@ -55,11 +64,12 @@ router.post('/polls', async (req, res, next) => {
 router.get('/polls', async (req, res, next) => {
   try {
     if (process.env.SIMULATE_ERROR === 'true') {
-      return res.status(500).json({ status: 'error', message: 'Simulated failure' });
+      return res
+        .status(500)
+        .json({ status: 'error', message: 'Simulated failure' });
     }
 
-    const polls = await PollModel
-      .find({}, 'slug question totalVotes createdAt')
+    const polls = await PollModel.find({}, 'slug question totalVotes createdAt')
       .sort({ createdAt: -1 })
       .lean();
 
@@ -127,10 +137,13 @@ router.post('/polls/:slug/vote', async (req, res, next) => {
       targetIndex = req.body.optionIndex;
     } else {
       const idx = poll.options.findIndex(
-        (opt) => String(opt._id) === String(req.body.optionId)
+        (opt) => String(opt._id) === String(req.body.optionId),
       );
       if (idx === -1) {
-        return res.status(422).json({ error: 'Validation failed.', errors: ['optionId not found.'] });
+        return res.status(422).json({
+          error: 'Validation failed.',
+          errors: ['optionId not found.'],
+        });
       }
       targetIndex = idx;
     }
@@ -143,7 +156,7 @@ router.post('/polls/:slug/vote', async (req, res, next) => {
     const updated = await PollModel.findOneAndUpdate(
       { slug: req.params.slug },
       { $inc: inc },
-      { new: true }
+      { new: true },
     );
 
     if (!updated) {

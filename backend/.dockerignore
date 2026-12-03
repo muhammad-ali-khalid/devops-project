@@ -1,0 +1,21 @@
+# Keep the build context small and free of secrets / dev artefacts
+node_modules
+npm-debug.log*
+coverage
+tests
+*.test.js
+jest.config.*
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.eslintrc*
+eslint.config.js
+.prettierrc*
+.prettierignore
+Dockerfile
+.dockerignore
+.DS_Store
+*.md
+*.tar

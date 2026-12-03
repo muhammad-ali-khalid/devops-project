@@ -15,3 +15,12 @@ npm-debug.log*
 # OS
 .DS_Store
 Thumbs.db
+
+# Test / coverage output
+coverage/
+
+# Docker image archives produced in CI
+*.tar
+
+# Local AWS infra state (resource IDs written by infra/*.sh)
+infra/.state/

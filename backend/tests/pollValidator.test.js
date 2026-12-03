@@ -1,6 +1,9 @@
 'use strict';
 
-const { validateCreatePoll, validateVote } = require('../src/validators/pollValidator');
+const {
+  validateCreatePoll,
+  validateVote,
+} = require('../src/validators/pollValidator');
 
 // ---------------------------------------------------------------------------
 // validateCreatePoll
@@ -10,32 +13,47 @@ describe('validateCreatePoll', () => {
   // --- Rejection cases ---
 
   test('rejects question shorter than 3 chars after trim', () => {
-    const result = validateCreatePoll({ question: 'ab', options: ['Yes', 'No'] });
+    const result = validateCreatePoll({
+      question: 'ab',
+      options: ['Yes', 'No'],
+    });
     expect(result.valid).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
   });
 
   test('rejects question that is only whitespace (trims to < 3 chars)', () => {
-    const result = validateCreatePoll({ question: '  ', options: ['Yes', 'No'] });
+    const result = validateCreatePoll({
+      question: '  ',
+      options: ['Yes', 'No'],
+    });
     expect(result.valid).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
   });
 
   test('rejects question longer than 200 chars', () => {
     const longQuestion = 'a'.repeat(201);
-    const result = validateCreatePoll({ question: longQuestion, options: ['Yes', 'No'] });
+    const result = validateCreatePoll({
+      question: longQuestion,
+      options: ['Yes', 'No'],
+    });
     expect(result.valid).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
   });
 
   test('rejects when options is not an array', () => {
-    const result = validateCreatePoll({ question: 'Valid question?', options: 'not an array' });
+    const result = validateCreatePoll({
+      question: 'Valid question?',
+      options: 'not an array',
+    });
     expect(result.valid).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
   });
 
   test('rejects options array with only 1 element (< 2)', () => {
-    const result = validateCreatePoll({ question: 'Valid question?', options: ['Only one'] });
+    const result = validateCreatePoll({
+      question: 'Valid question?',
+      options: ['Only one'],
+    });
     expect(result.valid).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
   });
@@ -48,13 +66,19 @@ describe('validateCreatePoll', () => {
   });
 
   test('rejects options array containing a whitespace-only string', () => {
-    const result = validateCreatePoll({ question: 'Valid question?', options: ['Yes', '   '] });
+    const result = validateCreatePoll({
+      question: 'Valid question?',
+      options: ['Yes', '   '],
+    });
     expect(result.valid).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
   });
 
   test('rejects options array containing an empty string', () => {
-    const result = validateCreatePoll({ question: 'Valid question?', options: ['Yes', ''] });
+    const result = validateCreatePoll({
+      question: 'Valid question?',
+      options: ['Yes', ''],
+    });
     expect(result.valid).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
   });
@@ -62,7 +86,10 @@ describe('validateCreatePoll', () => {
   // --- Acceptance cases ---
 
   test('accepts question of exactly 3 chars with 2 valid options', () => {
-    const result = validateCreatePoll({ question: 'abc', options: ['Yes', 'No'] });
+    const result = validateCreatePoll({
+      question: 'abc',
+      options: ['Yes', 'No'],
+    });
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
   });
@@ -78,12 +105,18 @@ describe('validateCreatePoll', () => {
   // --- Return-shape contract ---
 
   test('returns valid:true and empty errors array on valid input', () => {
-    const result = validateCreatePoll({ question: 'Is this valid?', options: ['Yes', 'No'] });
+    const result = validateCreatePoll({
+      question: 'Is this valid?',
+      options: ['Yes', 'No'],
+    });
     expect(result).toMatchObject({ valid: true, errors: [] });
   });
 
   test('returns valid:false and non-empty errors array on invalid input', () => {
-    const result = validateCreatePoll({ question: 'ab', options: ['Only one'] });
+    const result = validateCreatePoll({
+      question: 'ab',
+      options: ['Only one'],
+    });
     expect(result.valid).toBe(false);
     expect(Array.isArray(result.errors)).toBe(true);
     expect(result.errors.length).toBeGreaterThan(0);

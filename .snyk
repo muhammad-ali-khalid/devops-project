@@ -1,0 +1,5 @@
+# Snyk (https://snyk.io) policy file (Stage 8).
+# Every ignore MUST have a matching row in SECURITY.md → "Scanner exceptions".
+version: v1.25.0
+ignore: {}
+patch: {}

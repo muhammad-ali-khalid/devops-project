@@ -16,7 +16,7 @@ const optionSchema = new Schema(
       min: 0,
     },
   },
-  { _id: true }
+  { _id: true },
 );
 
 const pollSchema = new Schema(
@@ -55,7 +55,7 @@ const pollSchema = new Schema(
       index: { expireAfterSeconds: 0 },
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 const PollModel = mongoose.model('Poll', pollSchema);

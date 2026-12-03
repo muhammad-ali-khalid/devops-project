@@ -1,0 +1,74 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DescribeOnlyApisWithoutResourceLevelSupport",
+      "Effect": "Allow",
+      "Action": [
+        "autoscaling:DescribeAutoScalingGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
+        "ssm:GetCommandInvocation",
+        "ssm:ListCommandInvocations"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PauseAsgHealthReplacementDuringRollout",
+      "Effect": "Allow",
+      "Action": ["autoscaling:SuspendProcesses", "autoscaling:ResumeProcesses"],
+      "Resource": "arn:aws:autoscaling:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:autoScalingGroup:*:autoScalingGroupName/{{ASG_NAME}}"
+    },
+    {
+      "Sid": "DrainAndRestoreTargets",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:DeregisterTargets",
+        "elasticloadbalancing:RegisterTargets"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:targetgroup/{{TG_FRONTEND_NAME}}/*",
+        "arn:aws:elasticloadbalancing:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:targetgroup/{{TG_BACKEND_NAME}}/*"
+      ]
+    },
+    {
+      "Sid": "RunShellScriptDocumentOnly",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ssm:{{AWS_REGION}}::document/AWS-RunShellScript"
+    },
+    {
+      "Sid": "SendCommandOnlyToProjectInstances",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ec2:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:instance/*",
+      "Condition": {
+        "StringEquals": { "ssm:resourceTag/Project": "{{PROJECT}}" }
+      }
+    },
+    {
+      "Sid": "DeployedTagParameters",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter", "ssm:PutParameter"],
+      "Resource": [
+        "arn:aws:ssm:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:parameter{{PARAM_PREFIX}}/image-tag/*",
+        "arn:aws:ssm:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:parameter{{PARAM_PREFIX}}/prev-image-tag/*",
+        "arn:aws:ssm:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:parameter{{PARAM_PREFIX}}/bundle-tag"
+      ]
+    },
+    {
+      "Sid": "VerifyReleaseBundleExists",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::{{ARTIFACT_BUCKET}}/releases/*"
+    },
+    {
+      "Sid": "ResolveRollbackTags",
+      "Effect": "Allow",
+      "Action": "ecr:DescribeImages",
+      "Resource": [
+        "arn:aws:ecr:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:repository/{{ECR_REPO_PREFIX}}-frontend",
+        "arn:aws:ecr:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:repository/{{ECR_REPO_PREFIX}}-backend"
+      ]
+    }
+  ]
+}

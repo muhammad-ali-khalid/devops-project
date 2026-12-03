@@ -1,0 +1,135 @@
+# Manual rollback — redeploy any previously released image tag.
+#
+# Actions → "Rollback" → Run workflow → image_tag = a git commit SHA or a
+# release version such as v1.2.3 (both tags exist in ECR for every release).
+# Uses the same zero-downtime rolling deployment and smoke test as CD, and the
+# same `deploy-production` concurrency group so it never overlaps a release.
+
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Image tag to roll back to (git commit SHA or vX.Y.Z)'
+        required: true
+        type: string
+      service:
+        description: 'Which service to roll back (services deploy independently)'
+        required: true
+        type: choice
+        options: [all, frontend, backend]
+        default: all
+      run_smoke_test:
+        description: 'Run the smoke test after rolling back'
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+  PARAM_PREFIX: /poll-app
+
+jobs:
+  rollback:
+    name: Roll back ${{ inputs.service }} to ${{ inputs.image_tag }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: ${{ vars.ALB_URL }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REQUESTED_TAG: ${{ inputs.image_tag }}
+      SERVICE: ${{ inputs.service }}
+      ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+      ASG_NAME: ${{ vars.ASG_NAME || 'poll-app-asg' }}
+      ALB_URL: ${{ vars.ALB_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate input
+        run: |
+          if ! printf '%s' "$REQUESTED_TAG" | grep -Eq '^([0-9a-f]{7,40}|v[0-9]+\.[0-9]+\.[0-9]+)$'; then
+            echo "::error::image_tag must be a git SHA or vX.Y.Z (got '${REQUESTED_TAG}')"
+            exit 1
+          fi
+
+      - name: Configure AWS credentials (OIDC, deploy role)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-rollback-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 3600
+
+      - name: Resolve to the immutable commit-SHA tag in ECR
+        id: resolve
+        run: |
+          set -euo pipefail
+          if [ "$SERVICE" = all ]; then services="frontend backend"; else services="$SERVICE"; fi
+          args=""
+          for svc in $services; do
+            repo="poll-${svc}"
+            tags="$(aws ecr describe-images --repository-name "$repo" \
+              --image-ids "imageTag=${REQUESTED_TAG}" \
+              --query 'imageDetails[0].imageTags' --output text 2>/dev/null)" || {
+              echo "::error::${repo}:${REQUESTED_TAG} does not exist in ECR"
+              exit 1
+            }
+            sha_tag="$(printf '%s' "$tags" | tr -s '[:space:]' '\n' | grep -E '^[0-9a-f]{40}$' | head -n1 || true)"
+            if [ -z "$sha_tag" ]; then
+              echo "::error::No commit-SHA tag found for ${repo}:${REQUESTED_TAG}"
+              exit 1
+            fi
+            args="${args} ${svc}=${sha_tag}"
+            echo "Resolved ${repo}:${REQUESTED_TAG} → ${sha_tag}"
+          done
+          echo "services=${services}" >> "$GITHUB_OUTPUT"
+          echo "deploy_args=${args# }" >> "$GITHUB_OUTPUT"
+
+      - name: Record current tags as previous (per service)
+        env:
+          DEPLOY_ARGS: ${{ steps.resolve.outputs.deploy_args }}
+        run: |
+          set -euo pipefail
+          for pair in $DEPLOY_ARGS; do
+            svc="${pair%%=*}"; target="${pair#*=}"
+            current="$(aws ssm get-parameter --name "${PARAM_PREFIX}/image-tag/${svc}" \
+              --query 'Parameter.Value' --output text 2>/dev/null || echo none)"
+            if [ "$current" != "$target" ]; then
+              aws ssm put-parameter --name "${PARAM_PREFIX}/prev-image-tag/${svc}" \
+                --value "$current" --type String --overwrite >/dev/null
+            fi
+            echo "${svc}: ${current} → ${target}"
+          done
+
+      - name: Rolling deployment of the rollback target
+        env:
+          DEPLOY_ARGS: ${{ steps.resolve.outputs.deploy_args }}
+        run: |
+          # shellcheck disable=SC2086 # intentional word splitting of service=tag pairs
+          scripts/rolling-deploy.sh $DEPLOY_ARGS
+
+      - name: Smoke test
+        if: inputs.run_smoke_test
+        run: scripts/smoke-test.sh "$ALB_URL"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Manual rollback"
+            echo "- Requested: \`${REQUESTED_TAG}\`"
+            echo "- Service(s): ${SERVICE}"
+            echo "- Deployed: \`${{ steps.resolve.outputs.deploy_args }}\`"
+            echo "- Triggered by: @${{ github.actor }}"
+          } >> "$GITHUB_STEP_SUMMARY"

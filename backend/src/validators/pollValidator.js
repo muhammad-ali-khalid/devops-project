@@ -13,7 +13,8 @@ function validateCreatePoll(body) {
   const errors = [];
 
   // Validate question
-  const question = typeof body.question === 'string' ? body.question.trim() : '';
+  const question =
+    typeof body.question === 'string' ? body.question.trim() : '';
   if (question.length < 3 || question.length > 200) {
     errors.push('Question must be between 3 and 200 characters.');
   }
@@ -56,7 +57,8 @@ function validateVote(body, optionsLength) {
   const errors = [];
 
   const hasOptionId = body.optionId !== undefined && body.optionId !== null;
-  const hasOptionIndex = body.optionIndex !== undefined && body.optionIndex !== null;
+  const hasOptionIndex =
+    body.optionIndex !== undefined && body.optionIndex !== null;
 
   if (!hasOptionId && !hasOptionIndex) {
     errors.push('Either optionId or optionIndex must be provided.');
@@ -64,8 +66,15 @@ function validateVote(body, optionsLength) {
 
   if (hasOptionIndex) {
     const index = body.optionIndex;
-    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= optionsLength) {
-      errors.push(`optionIndex must be an integer between 0 and ${optionsLength - 1}.`);
+    if (
+      typeof index !== 'number' ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= optionsLength
+    ) {
+      errors.push(
+        `optionIndex must be an integer between 0 and ${optionsLength - 1}.`,
+      );
     }
   }
 

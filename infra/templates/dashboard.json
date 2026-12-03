@@ -1,0 +1,281 @@
+{
+  "start": "-PT3H",
+  "periodOverride": "inherit",
+  "widgets": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 24,
+      "height": 2,
+      "properties": {
+        "markdown": "# Poll & Quick Vote — production\nALB `{{ALB_NAME}}` · ASG `{{ASG_NAME}}` · region `{{AWS_REGION}}` · logs: `/{{PROJECT}}/frontend`, `/{{PROJECT}}/backend`, `/{{PROJECT}}/deployments`"
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 2,
+      "width": 8,
+      "height": 6,
+      "properties": {
+        "title": "Request rate (requests / min)",
+        "region": "{{AWS_REGION}}",
+        "view": "timeSeries",
+        "stat": "Sum",
+        "period": 60,
+        "metrics": [
+          [
+            "AWS/ApplicationELB",
+            "RequestCount",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            { "label": "All requests" }
+          ],
+          [
+            "AWS/ApplicationELB",
+            "RequestCountPerTarget",
+            "TargetGroup",
+            "{{TG_BACKEND_DIM}}",
+            { "label": "Per backend target" }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 8,
+      "y": 2,
+      "width": 8,
+      "height": 6,
+      "properties": {
+        "title": "Errors (count / min)",
+        "region": "{{AWS_REGION}}",
+        "view": "timeSeries",
+        "stat": "Sum",
+        "period": 60,
+        "metrics": [
+          [
+            "AWS/ApplicationELB",
+            "HTTPCode_Target_5XX_Count",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            { "label": "Target 5xx", "color": "#d62728" }
+          ],
+          [
+            "AWS/ApplicationELB",
+            "HTTPCode_ELB_5XX_Count",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            { "label": "ALB 5xx", "color": "#ff7f0e" }
+          ],
+          [
+            "AWS/ApplicationELB",
+            "HTTPCode_Target_4XX_Count",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            { "label": "Target 4xx", "color": "#bcbd22" }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 16,
+      "y": 2,
+      "width": 8,
+      "height": 6,
+      "properties": {
+        "title": "Latency (seconds)",
+        "region": "{{AWS_REGION}}",
+        "view": "timeSeries",
+        "period": 60,
+        "metrics": [
+          [
+            "AWS/ApplicationELB",
+            "TargetResponseTime",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            { "stat": "p50", "label": "p50" }
+          ],
+          [
+            "AWS/ApplicationELB",
+            "TargetResponseTime",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            { "stat": "p95", "label": "p95" }
+          ],
+          [
+            "AWS/ApplicationELB",
+            "TargetResponseTime",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            { "stat": "p99", "label": "p99" }
+          ]
+        ],
+        "annotations": {
+          "horizontal": [{ "label": "Alarm (p95)", "value": 1 }]
+        }
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 8,
+      "width": 8,
+      "height": 6,
+      "properties": {
+        "title": "CPU utilisation (%) — scaling target {{CPU_TARGET_PERCENT}}%",
+        "region": "{{AWS_REGION}}",
+        "view": "timeSeries",
+        "period": 60,
+        "metrics": [
+          [
+            "AWS/EC2",
+            "CPUUtilization",
+            "AutoScalingGroupName",
+            "{{ASG_NAME}}",
+            { "stat": "Average", "label": "ASG average" }
+          ],
+          [
+            "AWS/EC2",
+            "CPUUtilization",
+            "AutoScalingGroupName",
+            "{{ASG_NAME}}",
+            { "stat": "Maximum", "label": "ASG max" }
+          ]
+        ],
+        "yAxis": { "left": { "min": 0, "max": 100 } }
+      }
+    },
+    {
+      "type": "metric",
+      "x": 8,
+      "y": 8,
+      "width": 8,
+      "height": 6,
+      "properties": {
+        "title": "Memory & disk used (%) — CloudWatch agent",
+        "region": "{{AWS_REGION}}",
+        "view": "timeSeries",
+        "period": 60,
+        "metrics": [
+          [
+            "CWAgent",
+            "mem_used_percent",
+            "AutoScalingGroupName",
+            "{{ASG_NAME}}",
+            { "stat": "Average", "label": "Memory avg" }
+          ],
+          [
+            "CWAgent",
+            "mem_used_percent",
+            "AutoScalingGroupName",
+            "{{ASG_NAME}}",
+            { "stat": "Maximum", "label": "Memory max" }
+          ],
+          [
+            "CWAgent",
+            "disk_used_percent",
+            "AutoScalingGroupName",
+            "{{ASG_NAME}}",
+            { "stat": "Maximum", "label": "Disk max" }
+          ]
+        ],
+        "yAxis": { "left": { "min": 0, "max": 100 } }
+      }
+    },
+    {
+      "type": "metric",
+      "x": 16,
+      "y": 8,
+      "width": 8,
+      "height": 6,
+      "properties": {
+        "title": "Capacity: instances & healthy targets",
+        "region": "{{AWS_REGION}}",
+        "view": "timeSeries",
+        "period": 60,
+        "metrics": [
+          [
+            "AWS/AutoScaling",
+            "GroupInServiceInstances",
+            "AutoScalingGroupName",
+            "{{ASG_NAME}}",
+            { "stat": "Average", "label": "InService instances" }
+          ],
+          [
+            "AWS/AutoScaling",
+            "GroupDesiredCapacity",
+            "AutoScalingGroupName",
+            "{{ASG_NAME}}",
+            { "stat": "Average", "label": "Desired" }
+          ],
+          [
+            "AWS/ApplicationELB",
+            "HealthyHostCount",
+            "TargetGroup",
+            "{{TG_FRONTEND_DIM}}",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            { "stat": "Minimum", "label": "Healthy frontend" }
+          ],
+          [
+            "AWS/ApplicationELB",
+            "HealthyHostCount",
+            "TargetGroup",
+            "{{TG_BACKEND_DIM}}",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            { "stat": "Minimum", "label": "Healthy backend" }
+          ],
+          [
+            "AWS/ApplicationELB",
+            "UnHealthyHostCount",
+            "TargetGroup",
+            "{{TG_BACKEND_DIM}}",
+            "LoadBalancer",
+            "{{ALB_DIM}}",
+            {
+              "stat": "Maximum",
+              "label": "Unhealthy backend",
+              "color": "#d62728"
+            }
+          ]
+        ],
+        "yAxis": { "left": { "min": 0 } }
+      }
+    },
+    {
+      "type": "alarm",
+      "x": 0,
+      "y": 14,
+      "width": 24,
+      "height": 3,
+      "properties": {
+        "title": "Alarms",
+        "alarms": [
+          "arn:aws:cloudwatch:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:alarm:{{PROJECT}}-high-5xx-error-rate",
+          "arn:aws:cloudwatch:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:alarm:{{PROJECT}}-unhealthy-targets-frontend",
+          "arn:aws:cloudwatch:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:alarm:{{PROJECT}}-unhealthy-targets-backend",
+          "arn:aws:cloudwatch:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:alarm:{{PROJECT}}-no-healthy-backend",
+          "arn:aws:cloudwatch:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:alarm:{{PROJECT}}-high-latency-p95",
+          "arn:aws:cloudwatch:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:alarm:{{PROJECT}}-asg-high-cpu"
+        ]
+      }
+    },
+    {
+      "type": "log",
+      "x": 0,
+      "y": 17,
+      "width": 24,
+      "height": 6,
+      "properties": {
+        "title": "Backend errors (last 3h)",
+        "region": "{{AWS_REGION}}",
+        "view": "table",
+        "query": "SOURCE '/{{PROJECT}}/backend' | fields @timestamp, @logStream, @message | filter @message like /(?i)error/ | sort @timestamp desc | limit 50"
+      }
+    }
+  ]
+}

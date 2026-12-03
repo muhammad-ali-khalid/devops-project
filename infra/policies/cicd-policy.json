@@ -1,0 +1,49 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EcrAuthToken",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "EcrPushToAppRepositoriesOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:CompleteLayerUpload",
+        "ecr:DescribeImages",
+        "ecr:InitiateLayerUpload",
+        "ecr:PutImage",
+        "ecr:UploadLayerPart"
+      ],
+      "Resource": [
+        "arn:aws:ecr:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:repository/{{ECR_REPO_PREFIX}}-frontend",
+        "arn:aws:ecr:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:repository/{{ECR_REPO_PREFIX}}-backend"
+      ]
+    },
+    {
+      "Sid": "UploadReleaseBundles",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::{{ARTIFACT_BUCKET}}/releases/*"
+    },
+    {
+      "Sid": "ReadDeployedTag",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": [
+        "arn:aws:ssm:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:parameter{{PARAM_PREFIX}}/image-tag/*",
+        "arn:aws:ssm:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:parameter{{PARAM_PREFIX}}/prev-image-tag/*"
+      ]
+    },
+    {
+      "Sid": "RecordPreviousTag",
+      "Effect": "Allow",
+      "Action": "ssm:PutParameter",
+      "Resource": "arn:aws:ssm:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:parameter{{PARAM_PREFIX}}/prev-image-tag/*"
+    }
+  ]
+}

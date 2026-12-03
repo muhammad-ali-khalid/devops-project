@@ -1,0 +1,309 @@
+# CD — release to AWS (Stages 11 & 12)
+#
+# Triggered when the CI workflow completes for a push to `main` (i.e. after a
+# PR is merged). It only proceeds if every CI gate (Stages 2–10) passed, and it
+# ships the exact image archives that CI built and Trivy scanned.
+#
+# AWS authentication: GitHub OIDC → short-lived STS credentials. No static AWS
+# keys exist anywhere. Two separate least-privilege roles are used:
+#   * AWS_CICD_ROLE_ARN   — Stage 11: push to ECR, upload release bundle, record prev tag
+#   * AWS_DEPLOY_ROLE_ARN — Stage 12: SSM Run Command rollout on the ASG (bound to
+#                           the `production` GitHub Environment)
+#
+# Repository configuration (Settings → Secrets and variables → Actions):
+#   secrets: AWS_CICD_ROLE_ARN, AWS_DEPLOY_ROLE_ARN
+#   vars:    ARTIFACT_BUCKET, ALB_URL, ASG_NAME (optional, default poll-app-asg)
+
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# Never run two production deployments at the same time; never cancel one midway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+  PARAM_PREFIX: /poll-app
+  IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  # ── Stage 11 ───────────────────────────────────────────────────────────────
+  push-image:
+    name: 'Stage 11: push-image (ECR, SHA + SemVer tags)'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # create the vX.Y.Z git tag
+      id-token: write # GitHub OIDC → AWS
+      actions: read # download image archives from the CI run
+    outputs:
+      image_tag: ${{ env.IMAGE_TAG }}
+      version: ${{ steps.version.outputs.version }}
+      deploy_args: ${{ steps.plan.outputs.deploy_args }}
+      services: ${{ steps.plan.outputs.services }}
+      prev_frontend: ${{ steps.plan.outputs.prev_frontend }}
+      prev_backend: ${{ steps.plan.outputs.prev_backend }}
+    steps:
+      - name: Checkout the commit CI validated
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Compute semantic version
+        id: version
+        run: |
+          set -euo pipefail
+          # Re-runs reuse the tag already attached to this commit.
+          existing="$(git tag --points-at HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -n1)"
+          if [ -n "$existing" ]; then
+            echo "version=$existing" >> "$GITHUB_OUTPUT"
+            echo "Reusing existing version $existing"
+            exit 0
+          fi
+          latest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)"
+          if [ -z "$latest" ]; then
+            next="v1.0.0"
+          else
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            msg="$(git log -1 --format=%B HEAD)"
+            # Conventional Commits: "feat!:" / BREAKING CHANGE → major, "feat:" → minor, else patch
+            if printf '%s' "$msg" | grep -qE '^[a-z]+(\([^)]*\))?!:|BREAKING CHANGE'; then
+              next="v$((major + 1)).0.0"
+            elif printf '%s' "$msg" | grep -qE '^feat(\([^)]*\))?:'; then
+              next="v${major}.$((minor + 1)).0"
+            else
+              next="v${major}.${minor}.$((patch + 1))"
+            fi
+          fi
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          echo "Next version: $next (previous: ${latest:-none})"
+
+      - name: Configure AWS credentials (OIDC, CI/CD role)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_CICD_ROLE_ARN }}
+          role-session-name: gha-push-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+        with:
+          mask-password: 'true'
+
+      - name: Download scanned image archives from CI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: image-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/images
+
+      - name: Push images (tags are immutable in ECR)
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for svc in frontend backend; do
+            repo="poll-${svc}"
+            docker load --input "${RUNNER_TEMP}/images/poll-${svc}.tar"
+            for tag in "$IMAGE_TAG" "$VERSION"; do
+              if aws ecr describe-images --repository-name "$repo" \
+                   --image-ids "imageTag=${tag}" >/dev/null 2>&1; then
+                echo "${repo}:${tag} already exists (immutable) — skipping"
+                continue
+              fi
+              docker tag "poll-${svc}:${IMAGE_TAG}" "${REGISTRY}/${repo}:${tag}"
+              docker push "${REGISTRY}/${repo}:${tag}"
+            done
+          done
+          {
+            echo "### Stage 11 — images pushed"
+            echo "| Image | Tags |"
+            echo "|---|---|"
+            echo "| \`${REGISTRY}/poll-frontend\` | \`${IMAGE_TAG}\`, \`${VERSION}\` |"
+            echo "| \`${REGISTRY}/poll-backend\` | \`${IMAGE_TAG}\`, \`${VERSION}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release bundle (deploy.sh + compose) to S3
+        env:
+          ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+        run: |
+          set -euo pipefail
+          dest="s3://${ARTIFACT_BUCKET}/releases/${IMAGE_TAG}/"
+          aws s3 cp scripts/deploy.sh "$dest" --only-show-errors
+          aws s3 cp scripts/health-check.sh "$dest" --only-show-errors
+          aws s3 cp docker-compose.prod.yml "$dest" --only-show-errors
+          echo "Release bundle uploaded to ${dest}"
+
+      - name: Plan deployment per service + record rollback targets
+        id: plan
+        # Services are independently deployable: a service is rolled out only if
+        # its directory (or the shared deploy files) changed since the commit that
+        # is live for it. Its live tag is saved in /poll-app/prev-image-tag/<svc>
+        # as the automatic-rollback target.
+        run: |
+          set -euo pipefail
+          get() { aws ssm get-parameter --name "$1" --query 'Parameter.Value' --output text 2>/dev/null || echo none; }
+          args=""; services=""
+          echo "### Stage 11 — deployment plan" >> "$GITHUB_STEP_SUMMARY"
+          for svc in frontend backend; do
+            current="$(get "${PARAM_PREFIX}/image-tag/${svc}")"
+            deploy=false
+            if [ "$current" = "$IMAGE_TAG" ]; then
+              reason="already live"
+              prev="$(get "${PARAM_PREFIX}/prev-image-tag/${svc}")"
+            else
+              prev="$current"
+              if ! printf '%s' "$current" | grep -Eq '^[0-9a-f]{40}$' ||
+                 ! git cat-file -e "${current}^{commit}" 2>/dev/null; then
+                deploy=true; reason="no comparable live commit (${current})"
+              elif ! git diff --quiet "$current" HEAD -- "${svc}/" docker-compose.prod.yml scripts/deploy.sh; then
+                deploy=true; reason="changed since ${current:0:7}"
+              else
+                reason="unchanged since ${current:0:7}"
+              fi
+              if [ "$deploy" = true ]; then
+                aws ssm put-parameter --name "${PARAM_PREFIX}/prev-image-tag/${svc}" \
+                  --value "$current" --type String --overwrite >/dev/null
+                args="${args} ${svc}=${IMAGE_TAG}"
+                services="${services} ${svc}"
+              fi
+            fi
+            echo "prev_${svc}=${prev}" >> "$GITHUB_OUTPUT"
+            echo "- **${svc}**: deploy=${deploy} (${reason}); rollback target \`${prev}\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "${svc}: deploy=${deploy} (${reason}), rollback target ${prev}"
+          done
+          echo "deploy_args=${args# }" >> "$GITHUB_OUTPUT"
+          echo "services=${services# }" >> "$GITHUB_OUTPUT"
+
+      - name: Create git tag for the release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if git rev-parse -q --verify "refs/tags/${VERSION}" >/dev/null; then
+            echo "Tag ${VERSION} already exists"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "Release ${VERSION} (${IMAGE_TAG})"
+          git push origin "refs/tags/${VERSION}"
+
+  # ── Stage 12 ───────────────────────────────────────────────────────────────
+  rolling-deploy:
+    name: 'Stage 12: rolling-deploy (ASG + smoke test + auto-rollback)'
+    needs: push-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: ${{ vars.ALB_URL }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+      ASG_NAME: ${{ vars.ASG_NAME || 'poll-app-asg' }}
+      ALB_URL: ${{ vars.ALB_URL }}
+      DEPLOY_ARGS: ${{ needs.push-image.outputs.deploy_args }}
+      SERVICES: ${{ needs.push-image.outputs.services }}
+      PREV_FRONTEND: ${{ needs.push-image.outputs.prev_frontend }}
+      PREV_BACKEND: ${{ needs.push-image.outputs.prev_backend }}
+      VERSION: ${{ needs.push-image.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Configure AWS credentials (OIDC, deploy role)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-deploy-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 3600
+
+      - name: Check the Auto Scaling Group exists
+        id: asg
+        run: |
+          count="$(aws autoscaling describe-auto-scaling-groups \
+            --auto-scaling-group-names "$ASG_NAME" \
+            --query 'length(AutoScalingGroups)' --output text)"
+          if [ "$count" = "0" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::ASG ${ASG_NAME} does not exist yet (first-time bootstrap). Images are in ECR; run infra/07-compute.sh to launch instances on ${IMAGE_TAG}."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Rolling deployment via SSM Run Command (changed services only)
+        id: deploy
+        if: steps.asg.outputs.ready == 'true' && env.DEPLOY_ARGS != ''
+        run: |
+          # shellcheck disable=SC2086 # DEPLOY_ARGS is a list like "frontend=<sha> backend=<sha>"
+          scripts/rolling-deploy.sh $DEPLOY_ARGS
+
+      - name: Nothing to deploy
+        if: steps.asg.outputs.ready == 'true' && env.DEPLOY_ARGS == ''
+        run: echo "::notice::No service changed since the live release — rollout skipped, smoke test still runs."
+
+      - name: Smoke test against the ALB
+        id: smoke
+        if: steps.asg.outputs.ready == 'true'
+        run: scripts/smoke-test.sh "$ALB_URL"
+
+      - name: Automatic rollback to previous image tag(s)
+        id: rollback
+        if: failure() && steps.deploy.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          echo "::error::Deployment of ${IMAGE_TAG} (${SERVICES}) failed (deploy=${{ steps.deploy.outcome }}, smoke=${{ steps.smoke.outcome }})"
+          args=""
+          for svc in $SERVICES; do
+            if [ "$svc" = frontend ]; then prev="$PREV_FRONTEND"; else prev="$PREV_BACKEND"; fi
+            if [ -z "$prev" ] || [ "$prev" = "none" ]; then
+              echo "::error::No previous ${svc} tag recorded — cannot roll back automatically."
+              exit 1
+            fi
+            args="${args} ${svc}=${prev}"
+          done
+          echo "Rolling back:${args}"
+          # shellcheck disable=SC2086 # intentional word splitting of service=tag pairs
+          scripts/rolling-deploy.sh $args
+          echo "Re-checking health after rollback"
+          scripts/smoke-test.sh "$ALB_URL"
+          echo "::warning::Rolled back (${args# }); ${IMAGE_TAG} is NOT live."
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          {
+            echo "### Stage 12 — rolling deployment"
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Version | \`${VERSION}\` |"
+            echo "| Image tag | \`${IMAGE_TAG}\` |"
+            echo "| Services deployed | ${SERVICES:-none (unchanged)} |"
+            echo "| Rollback targets | frontend \`${PREV_FRONTEND}\`, backend \`${PREV_BACKEND}\` |"
+            echo "| Rollout | ${{ steps.deploy.outcome }} |"
+            echo "| Smoke test | ${{ steps.smoke.outcome }} |"
+            echo "| Auto-rollback | ${{ steps.rollback.outcome }} |"
+            echo "| URL | ${ALB_URL} |"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,88 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EcrAuthToken",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "EcrPullAppImagesOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer"
+      ],
+      "Resource": [
+        "arn:aws:ecr:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:repository/{{ECR_REPO_PREFIX}}-frontend",
+        "arn:aws:ecr:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:repository/{{ECR_REPO_PREFIX}}-backend"
+      ]
+    },
+    {
+      "Sid": "ReadMongoUriSecret",
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:secret:{{MONGODB_SECRET_ID}}-*"
+    },
+    {
+      "Sid": "ReadAppParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters",
+        "ssm:GetParametersByPath"
+      ],
+      "Resource": [
+        "arn:aws:ssm:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:parameter{{PARAM_PREFIX}}",
+        "arn:aws:ssm:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:parameter{{PARAM_PREFIX}}/*"
+      ]
+    },
+    {
+      "Sid": "DownloadReleaseBundles",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::{{ARTIFACT_BUCKET}}/releases/*"
+    },
+    {
+      "Sid": "ListReleaseBundles",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::{{ARTIFACT_BUCKET}}",
+      "Condition": { "StringLike": { "s3:prefix": ["releases/*"] } }
+    },
+    {
+      "Sid": "ShipLogsToProjectLogGroups",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents",
+        "logs:DescribeLogStreams"
+      ],
+      "Resource": [
+        "arn:aws:logs:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:log-group:/{{PROJECT}}/*",
+        "arn:aws:logs:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:log-group:/{{PROJECT}}/*:log-stream:*"
+      ]
+    },
+    {
+      "Sid": "SsmRunCommandOutputToCloudWatch",
+      "Effect": "Allow",
+      "Action": "logs:DescribeLogGroups",
+      "Resource": "*"
+    },
+    {
+      "Sid": "CloudWatchAgentMetrics",
+      "Effect": "Allow",
+      "Action": "cloudwatch:PutMetricData",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "cloudwatch:namespace": "CWAgent" } }
+    },
+    {
+      "Sid": "CloudWatchAgentAsgDimension",
+      "Effect": "Allow",
+      "Action": ["ec2:DescribeTags", "ec2:DescribeVolumes"],
+      "Resource": "*"
+    }
+  ]
+}

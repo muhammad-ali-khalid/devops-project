@@ -16,8 +16,8 @@ describe('calculatePollResults', () => {
 
       const result = calculatePollResults(poll);
 
-      expect(result.options[0].percentage).toBe(50.00);
-      expect(result.options[1].percentage).toBe(50.00);
+      expect(result.options[0].percentage).toBe(50.0);
+      expect(result.options[1].percentage).toBe(50.0);
     });
   });
 

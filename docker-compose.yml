@@ -1,0 +1,72 @@
+# Local development stack — one command:
+#   docker compose up --build
+# Frontend: http://localhost:3000  (proxies /api/* to the backend, same as the ALB)
+# Backend and MongoDB are only reachable on the private bridge network.
+name: poll-app
+
+services:
+  mongo:
+    # MongoDB 8.x/9.x refuse to start on Linux kernels 6.19.0–7.0.13 (SERVER-121912),
+    # which includes current Docker Desktop VMs (7.0.12-linuxkit). 7.0.x is unaffected
+    # and fully supported by Mongoose 8. Revisit once Docker Desktop ships kernel >= 7.0.14.
+    image: mongo:7.0.48
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - poll-net
+    healthcheck:
+      test:
+        ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  backend:
+    build:
+      context: ./backend
+    image: poll-backend:local
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: '5000'
+      MONGODB_URI: mongodb://mongo:27017/pollapp
+      POLL_TTL_DAYS: ${POLL_TTL_DAYS:-7}
+      FRONTEND_ORIGIN: http://localhost:3000
+      SIMULATE_ERROR: ${SIMULATE_ERROR:-false}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - poll-net
+    # Uncomment to call the API directly from the host (macOS: port 5000 is
+    # often taken by AirPlay Receiver, hence 5050):
+    # ports:
+    #   - '5050:5000'
+
+  frontend:
+    build:
+      context: ./frontend
+    image: poll-frontend:local
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      BACKEND_URL: http://backend:5000
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+    networks:
+      - poll-net
+
+networks:
+  poll-net:
+    driver: bridge
+
+volumes:
+  mongo-data:

@@ -1,14 +1,20 @@
-﻿'use strict';
+'use strict';
 
-const API_BASE_URL = 'http://localhost:5000';
+// Same-origin API: the AWS ALB routes /api/* to the backend, and locally the
+// frontend server proxies /api/* to BACKEND_URL. No hardcoded host needed.
+const API_BASE_URL = '';
 
 /* ── Utility ──────────────────────────────────────────────────────────────── */
 function escapeHtml(str) {
   return String(str)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
-function $(id) { return document.getElementById(id); }
+function $(id) {
+  return document.getElementById(id);
+}
 
 /* ── Toast ────────────────────────────────────────────────────────────────── */
 function toast(message, type = 'info') {
@@ -33,8 +39,8 @@ function setVoteCountBadge(n) {
 function renderCreatorView(poll, slug, token) {
   /* badges & actions */
   $('creator-badge').style.display = 'inline-flex';
-  $('voter-badge').style.display   = 'none';
-  $('creator-actions').style.display = 'flex';   // ← explicit flex, not ''
+  $('voter-badge').style.display = 'none';
+  $('creator-actions').style.display = 'flex'; // ← explicit flex, not ''
 
   /* share box — plain voter link for sharing, creator link shown separately */
   $('share-box').classList.add('visible');
@@ -54,7 +60,7 @@ function renderCreatorView(poll, slug, token) {
   list.innerHTML = '';
 
   poll.options.forEach((opt, i) => {
-    const pct       = opt.percentage != null ? opt.percentage : 0;
+    const pct = opt.percentage != null ? opt.percentage : 0;
     const voteLabel = opt.votes === 1 ? '1 vote' : `${opt.votes} votes`;
 
     const item = document.createElement('div');
@@ -90,7 +96,9 @@ function renderCreatorView(poll, slug, token) {
   /* clicking an option card selects the radio and shows Submit Vote */
   list.querySelectorAll('.option-item').forEach((item) => {
     item.addEventListener('click', () => {
-      list.querySelectorAll('.option-item').forEach((el) => el.classList.remove('selected'));
+      list
+        .querySelectorAll('.option-item')
+        .forEach((el) => el.classList.remove('selected'));
       item.classList.add('selected');
       item.querySelector('input[type="radio"]').checked = true;
       $('vote-actions').style.display = 'flex';
@@ -104,7 +112,7 @@ function renderCreatorView(poll, slug, token) {
 /* ── VOTER VIEW ───────────────────────────────────────────────────────────── */
 // Renders plain option cards with radio buttons. No vote counts shown.
 function renderVoterView(poll) {
-  $('voter-badge').style.display   = 'inline-flex';
+  $('voter-badge').style.display = 'inline-flex';
   $('creator-badge').style.display = 'none';
   $('creator-actions').style.display = 'none';
   $('share-box').classList.remove('visible');
@@ -129,7 +137,9 @@ function renderVoterView(poll) {
 
   list.querySelectorAll('.option-item').forEach((item) => {
     item.addEventListener('click', () => {
-      list.querySelectorAll('.option-item').forEach((el) => el.classList.remove('selected'));
+      list
+        .querySelectorAll('.option-item')
+        .forEach((el) => el.classList.remove('selected'));
       item.classList.add('selected');
       item.querySelector('input[type="radio"]').checked = true;
       $('vote-actions').style.display = 'flex';
@@ -141,7 +151,7 @@ function renderVoterView(poll) {
 
 /* ── POST-VOTE CONFIRMATION (voters only) ─────────────────────────────────── */
 function showVoteConfirmed() {
-  $('vote-section').style.display    = 'none';
+  $('vote-section').style.display = 'none';
   $('vote-confirmed-section').style.display = '';
 }
 
@@ -166,7 +176,9 @@ async function submitVote(slug, optionIndex, token) {
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error((data.errors && data.errors[0]) || data.error || `Error ${res.status}`);
+    throw new Error(
+      (data.errors && data.errors[0]) || data.error || `Error ${res.status}`,
+    );
   }
   return res.json();
 }
@@ -178,11 +190,16 @@ function setupCopyBtn(slug) {
   if (btn) {
     btn.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(`${window.location.origin}/poll/${slug}`);
+        await navigator.clipboard.writeText(
+          `${window.location.origin}/poll/${slug}`,
+        );
         btn.textContent = '✓ Copied!';
         btn.classList.add('copied');
         toast('Voter link copied!', 'success');
-        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 2000);
+        setTimeout(() => {
+          btn.textContent = 'Copy';
+          btn.classList.remove('copied');
+        }, 2000);
       } catch {
         toast('Could not copy — copy the URL from the address bar.', 'error');
       }
@@ -198,8 +215,14 @@ function setupCopyBtn(slug) {
         await navigator.clipboard.writeText(input.value);
         creatorBtn.textContent = '✓ Copied!';
         creatorBtn.classList.add('copied');
-        toast('Creator link copied! Bookmark it to view results anywhere.', 'success');
-        setTimeout(() => { creatorBtn.textContent = 'Copy'; creatorBtn.classList.remove('copied'); }, 2000);
+        toast(
+          'Creator link copied! Bookmark it to view results anywhere.',
+          'success',
+        );
+        setTimeout(() => {
+          creatorBtn.textContent = 'Copy';
+          creatorBtn.classList.remove('copied');
+        }, 2000);
       } catch {
         toast('Could not copy — copy the URL manually.', 'error');
       }
@@ -209,10 +232,10 @@ function setupCopyBtn(slug) {
 
 /* ── DELETE BUTTON ────────────────────────────────────────────────────────── */
 function setupDeleteBtn(slug, token) {
-  const deleteBtn  = $('delete-poll-btn');
+  const deleteBtn = $('delete-poll-btn');
   const confirmBox = $('delete-confirm');
   const confirmYes = $('delete-confirm-yes');
-  const confirmNo  = $('delete-confirm-no');
+  const confirmNo = $('delete-confirm-no');
   if (!deleteBtn) return;
 
   deleteBtn.addEventListener('click', () => {
@@ -240,7 +263,9 @@ function setupDeleteBtn(slug, token) {
       }
       localStorage.removeItem(`poll_token_${slug}`);
       toast('Poll deleted.', 'success');
-      setTimeout(() => { window.location.href = '/'; }, 1200);
+      setTimeout(() => {
+        window.location.href = '/';
+      }, 1200);
     } catch (err) {
       toast(err.message, 'error');
       confirmBox.style.display = 'none';
@@ -258,17 +283,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Token can come from localStorage (normal flow) OR from URL hash ?token=...
   // URL hash takes priority so creators can bookmark/share their creator link.
   const urlParams = new URLSearchParams(window.location.search);
-  const urlToken  = urlParams.get('token');
+  const urlToken = urlParams.get('token');
   if (urlToken) {
     localStorage.setItem(`poll_token_${slug}`, urlToken);
     // Clean the token out of the URL bar without reloading
     window.history.replaceState({}, '', `/poll/${slug}`);
   }
 
-  const token     = localStorage.getItem(`poll_token_${slug}`) || null;
+  const token = localStorage.getItem(`poll_token_${slug}`) || null;
   const isCreator = Boolean(token);
 
-  console.log('[QuickPoll] slug:', slug, '| isCreator:', isCreator, '| token present:', Boolean(token));
+  console.log(
+    '[QuickPoll] slug:',
+    slug,
+    '| isCreator:',
+    isCreator,
+    '| token present:',
+    Boolean(token),
+  );
 
   /* load poll */
   let poll;
@@ -286,7 +318,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   /* reveal page */
   $('poll-content').style.display = '';
-  $('poll-question').textContent   = poll.question;
+  $('poll-question').textContent = poll.question;
   document.title = `QuickPoll — ${poll.question}`;
 
   /* ── CREATOR ── */
@@ -316,8 +348,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /* submit vote (creator can vote too) */
     $('submit-vote-btn').addEventListener('click', async () => {
-      const selected = $('options-list').querySelector('input[type="radio"]:checked');
-      if (!selected) { toast('Please select an option first.', 'info'); return; }
+      const selected = $('options-list').querySelector(
+        'input[type="radio"]:checked',
+      );
+      if (!selected) {
+        toast('Please select an option first.', 'info');
+        return;
+      }
       const btn = $('submit-vote-btn');
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner"></span> Submitting…';
@@ -333,13 +370,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
 
-  /* ── VOTER ── */
+    /* ── VOTER ── */
   } else {
     renderVoterView(poll);
 
     $('submit-vote-btn').addEventListener('click', async () => {
-      const selected = $('options-list').querySelector('input[type="radio"]:checked');
-      if (!selected) { toast('Please select an option first.', 'info'); return; }
+      const selected = $('options-list').querySelector(
+        'input[type="radio"]:checked',
+      );
+      if (!selected) {
+        toast('Please select an option first.', 'info');
+        return;
+      }
       const btn = $('submit-vote-btn');
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner"></span> Submitting…';

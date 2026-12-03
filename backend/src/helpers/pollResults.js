@@ -10,7 +10,7 @@ function calculatePollResults(poll) {
     percentage:
       poll.totalVotes > 0
         ? Math.round((option.votes / poll.totalVotes) * 100 * 100) / 100
-        : 0.00,
+        : 0.0,
   }));
 
   return { ...poll, options: enrichedOptions };

@@ -1,0 +1,5 @@
+# Trivy ignore list (Stage 10).
+# Every entry MUST have a matching row in SECURITY.md → "Scanner exceptions"
+# with a justification, owner and expiry date. Example:
+#
+# CVE-2024-00000 exp:2025-12-31

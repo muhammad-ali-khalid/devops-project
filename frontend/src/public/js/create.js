@@ -1,6 +1,8 @@
-﻿'use strict';
+'use strict';
 
-const API_BASE_URL = 'http://localhost:5000';
+// Same-origin API: the AWS ALB routes /api/* to the backend, and locally the
+// frontend server proxies /api/* to BACKEND_URL. No hardcoded host needed.
+const API_BASE_URL = '';
 const MAX_OPTIONS = 6;
 const MIN_OPTIONS = 2;
 
@@ -32,7 +34,8 @@ async function loadRecentPolls() {
     list.innerHTML = '';
     polls.forEach((poll) => {
       const li = document.createElement('li');
-      const label = poll.totalVotes === 1 ? '1 vote' : `${poll.totalVotes} votes`;
+      const label =
+        poll.totalVotes === 1 ? '1 vote' : `${poll.totalVotes} votes`;
       li.innerHTML = `
         <a href="/poll/${poll.slug}">
           <span class="poll-q">${escapeHtml(poll.question)}</span>
@@ -71,7 +74,9 @@ function updateControls() {
 
   const addBtn = document.getElementById('add-option-btn');
   addBtn.disabled = atMax;
-  addBtn.textContent = atMax ? `Maximum ${MAX_OPTIONS} options reached` : '+ Add another option';
+  addBtn.textContent = atMax
+    ? `Maximum ${MAX_OPTIONS} options reached`
+    : '+ Add another option';
 }
 
 // ─── Add / remove options ─────────────────────────────────────────────────────
@@ -106,7 +111,9 @@ async function handleSubmit(e) {
   btn.innerHTML = `<span class="spinner"></span> Creating…`;
 
   const question = document.getElementById('question').value.trim();
-  const options = getOptionRows().map((row) => row.querySelector('input').value.trim());
+  const options = getOptionRows().map((row) =>
+    row.querySelector('input').value.trim(),
+  );
 
   try {
     const res = await fetch(`${API_BASE_URL}/api/polls`, {
@@ -125,7 +132,8 @@ async function handleSubmit(e) {
       return;
     }
 
-    const msg = (data.errors && data.errors[0]) || data.error || 'Something went wrong.';
+    const msg =
+      (data.errors && data.errors[0]) || data.error || 'Something went wrong.';
     toast(msg, 'error');
   } catch {
     toast('Could not reach the server. Is the backend running?', 'error');
@@ -148,9 +156,15 @@ function escapeHtml(str) {
 document.addEventListener('DOMContentLoaded', () => {
   loadRecentPolls();
 
-  document.getElementById('add-option-btn').addEventListener('click', handleAddOption);
-  document.getElementById('options-container').addEventListener('click', handleOptionsClick);
-  document.getElementById('create-poll-form').addEventListener('submit', handleSubmit);
+  document
+    .getElementById('add-option-btn')
+    .addEventListener('click', handleAddOption);
+  document
+    .getElementById('options-container')
+    .addEventListener('click', handleOptionsClick);
+  document
+    .getElementById('create-poll-form')
+    .addEventListener('submit', handleSubmit);
 
   updateControls();
 });

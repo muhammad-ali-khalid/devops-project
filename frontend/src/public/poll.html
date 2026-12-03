@@ -1,110 +1,139 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>QuickPoll</title>
-  <link rel="stylesheet" href="/css/styles.css" />
-</head>
-<body class="page-wrapper">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuickPoll</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body class="page-wrapper">
+    <!-- Navbar -->
+    <nav class="navbar">
+      <span class="navbar-brand">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="3" width="4" height="18" rx="1" />
+          <rect x="10" y="8" width="4" height="13" rx="1" />
+          <rect x="17" y="13" width="4" height="8" rx="1" />
+        </svg>
+        QuickPoll
+      </span>
+      <a href="/" class="navbar-link">← Create a Poll</a>
+    </nav>
 
-  <!-- Navbar -->
-  <nav class="navbar">
-    <span class="navbar-brand">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="4" height="18" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="13" width="4" height="8" rx="1"/>
-      </svg>
-      QuickPoll
-    </span>
-    <a href="/" class="navbar-link">← Create a Poll</a>
-  </nav>
+    <!-- Toast container -->
+    <div class="toast-container" id="toast-container"></div>
 
-  <!-- Toast container -->
-  <div class="toast-container" id="toast-container"></div>
-
-  <main class="main-content">
-
-    <!-- Not-found state (hidden by default) -->
-    <div id="poll-not-found" style="display:none">
-      <div class="not-found">
-        <div class="icon">🔍</div>
-        <h2>Poll Not Found</h2>
-        <p>This poll may have expired or the link is incorrect.</p>
-        <a href="/" class="btn-primary" style="text-decoration:none">Create a New Poll</a>
-      </div>
-    </div>
-
-    <!-- Main poll content -->
-    <div id="poll-content" style="display:none">
-
-      <!-- Share box (creator only) -->
-      <div class="share-box" id="share-box">
-        <div class="share-box-label">🔗 Share this poll with voters</div>
-        <div class="share-box-row">
-          <input type="text" id="share-link-input" readonly />
-          <button class="btn-copy" id="copy-btn">Copy</button>
-        </div>
-        <div class="share-box-label" style="margin-top:0.75rem">🔑 Your creator link (bookmark this to view results on any device)</div>
-        <div class="share-box-row">
-          <input type="text" id="creator-link-input" readonly />
-          <button class="btn-copy" id="copy-creator-btn">Copy</button>
+    <main class="main-content">
+      <!-- Not-found state (hidden by default) -->
+      <div id="poll-not-found" style="display: none">
+        <div class="not-found">
+          <div class="icon">🔍</div>
+          <h2>Poll Not Found</h2>
+          <p>This poll may have expired or the link is incorrect.</p>
+          <a href="/" class="btn-primary" style="text-decoration: none"
+            >Create a New Poll</a
+          >
         </div>
       </div>
 
-      <!-- Poll card -->
-      <div class="card">
-        <div class="poll-header">
-          <div class="poll-question" id="poll-question"></div>
-          <div class="poll-meta-row">
-            <span class="badge badge-votes" id="vote-count-badge">0 votes</span>
-            <span class="badge badge-creator" id="creator-badge" style="display:none">👑 You created this</span>
-            <span class="badge badge-voter"   id="voter-badge"   style="display:none">👤 Voter view</span>
+      <!-- Main poll content -->
+      <div id="poll-content" style="display: none">
+        <!-- Share box (creator only) -->
+        <div class="share-box" id="share-box">
+          <div class="share-box-label">🔗 Share this poll with voters</div>
+          <div class="share-box-row">
+            <input type="text" id="share-link-input" readonly />
+            <button class="btn-copy" id="copy-btn">Copy</button>
+          </div>
+          <div class="share-box-label" style="margin-top: 0.75rem">
+            🔑 Your creator link (bookmark this to view results on any device)
+          </div>
+          <div class="share-box-row">
+            <input type="text" id="creator-link-input" readonly />
+            <button class="btn-copy" id="copy-creator-btn">Copy</button>
           </div>
         </div>
 
-        <!-- Options list (vote form) -->
-        <div id="vote-section">
-          <div id="options-list"></div>
-          <div class="actions-row" id="vote-actions" style="display:none">
-            <button class="btn-primary" id="submit-vote-btn">Submit Vote</button>
+        <!-- Poll card -->
+        <div class="card">
+          <div class="poll-header">
+            <div class="poll-question" id="poll-question"></div>
+            <div class="poll-meta-row">
+              <span class="badge badge-votes" id="vote-count-badge"
+                >0 votes</span
+              >
+              <span
+                class="badge badge-creator"
+                id="creator-badge"
+                style="display: none"
+                >👑 You created this</span
+              >
+              <span
+                class="badge badge-voter"
+                id="voter-badge"
+                style="display: none"
+                >👤 Voter view</span
+              >
+            </div>
           </div>
-        </div>
 
-        <!-- Post-vote confirmation (non-creator) -->
-        <div id="vote-confirmed-section" style="display:none">
-          <div class="vote-confirmed">
-            <div class="checkmark">✅</div>
-            <h2>Vote submitted!</h2>
-            <p>Thank you for voting. The creator can see the results.</p>
+          <!-- Options list (vote form) -->
+          <div id="vote-section">
+            <div id="options-list"></div>
+            <div class="actions-row" id="vote-actions" style="display: none">
+              <button class="btn-primary" id="submit-vote-btn">
+                Submit Vote
+              </button>
+            </div>
           </div>
-        </div>
 
-        <!-- Creator results view (refresh + delete buttons) -->
-        <div class="actions-row" id="creator-actions" style="display:none">
-          <button class="btn-secondary" id="refresh-btn">
-            ↻ Refresh Results
-          </button>
-          <button class="btn-danger" id="delete-poll-btn">
-            🗑 Delete Poll
-          </button>
-        </div>
+          <!-- Post-vote confirmation (non-creator) -->
+          <div id="vote-confirmed-section" style="display: none">
+            <div class="vote-confirmed">
+              <div class="checkmark">✅</div>
+              <h2>Vote submitted!</h2>
+              <p>Thank you for voting. The creator can see the results.</p>
+            </div>
+          </div>
 
-        <!-- Delete confirmation dialog -->
-        <div id="delete-confirm" style="display:none">
-          <div class="delete-confirm-box">
-            <p>Are you sure you want to permanently delete this poll? This cannot be undone.</p>
-            <div class="actions-row">
-              <button class="btn-danger" id="delete-confirm-yes">Yes, delete it</button>
-              <button class="btn-secondary" id="delete-confirm-no">Cancel</button>
+          <!-- Creator results view (refresh + delete buttons) -->
+          <div class="actions-row" id="creator-actions" style="display: none">
+            <button class="btn-secondary" id="refresh-btn">
+              ↻ Refresh Results
+            </button>
+            <button class="btn-danger" id="delete-poll-btn">
+              🗑 Delete Poll
+            </button>
+          </div>
+
+          <!-- Delete confirmation dialog -->
+          <div id="delete-confirm" style="display: none">
+            <div class="delete-confirm-box">
+              <p>
+                Are you sure you want to permanently delete this poll? This
+                cannot be undone.
+              </p>
+              <div class="actions-row">
+                <button class="btn-danger" id="delete-confirm-yes">
+                  Yes, delete it
+                </button>
+                <button class="btn-secondary" id="delete-confirm-no">
+                  Cancel
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </div>
+    </main>
 
-    </div>
-
-  </main>
-
-  <script src="/js/vote.js"></script>
-</body>
+    <script src="/js/vote.js"></script>
+  </body>
 </html>

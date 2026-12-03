@@ -1,0 +1,6 @@
+# Hadolint configuration (Stage 5). Any warning fails the build.
+failure-threshold: warning
+trustedRegistries:
+  - docker.io
+# Justified rule exceptions must be listed here AND in SECURITY.md.
+ignored: []

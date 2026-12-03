@@ -32,8 +32,11 @@ const PollModel = require('../src/models/Poll');
 const MOCK_OPTION_ID_A = '665f1a2b3c4d5e6f7a8b9c01';
 const MOCK_OPTION_ID_B = '665f1a2b3c4d5e6f7a8b9c02';
 
+const CREATOR_TOKEN = 'test-creator-token';
+
 const mockPollDoc = {
   _id: '665f1a2b3c4d5e6f7a8b9c00',
+  creatorToken: CREATOR_TOKEN,
   slug: 'abc123',
   question: 'What is your fav color?',
   options: [
@@ -154,16 +157,30 @@ describe('GET /api/polls/:slug', () => {
     jest.resetAllMocks();
   });
 
-  test('200 with enriched poll (percentage fields)', async () => {
+  test('200 with enriched poll (percentage fields) for the creator', async () => {
     PollModel.findOne = jest.fn().mockResolvedValue(makePollInstance());
 
-    const res = await request(app).get('/api/polls/abc123');
+    const res = await request(app).get(
+      `/api/polls/abc123?token=${CREATOR_TOKEN}`,
+    );
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty('slug', 'abc123');
     // Each option should have a percentage field added by calculatePollResults
     expect(res.body.options[0]).toHaveProperty('percentage');
     expect(res.body.options[1]).toHaveProperty('percentage');
+    expect(res.body.isCreator).toBe(true);
+  });
+
+  test('200 without vote counts for a non-creator', async () => {
+    PollModel.findOne = jest.fn().mockResolvedValue(makePollInstance());
+
+    const res = await request(app).get('/api/polls/abc123');
+
+    expect(res.status).toBe(200);
+    expect(res.body.isCreator).toBe(false);
+    expect(res.body.options[0]).not.toHaveProperty('votes');
+    expect(res.body).not.toHaveProperty('creatorToken');
   });
 
   test('404 when poll not found', async () => {
@@ -200,7 +217,7 @@ describe('POST /api/polls/:slug/vote', () => {
 
     const res = await request(app)
       .post('/api/polls/abc123/vote')
-      .send({ optionIndex: 0 });
+      .send({ optionIndex: 0, token: CREATOR_TOKEN });
 
     expect(res.status).toBe(200);
     expect(res.body.totalVotes).toBe(5);
@@ -211,9 +228,7 @@ describe('POST /api/polls/:slug/vote', () => {
   test('422 on invalid vote payload (no optionId or optionIndex)', async () => {
     PollModel.findOne = jest.fn().mockResolvedValue(makePollInstance());
 
-    const res = await request(app)
-      .post('/api/polls/abc123/vote')
-      .send({});
+    const res = await request(app).post('/api/polls/abc123/vote').send({});
 
     expect(res.status).toBe(422);
     expect(res.body).toHaveProperty('error', 'Validation failed.');
@@ -257,5 +272,51 @@ describe('GET /health', () => {
 
     expect(res.status).toBe(503);
     expect(res.body).toMatchObject({ status: 'error', db: 'disconnected' });
+  });
+
+  test('500 when SIMULATE_ERROR=true', async () => {
+    process.env.SIMULATE_ERROR = 'true';
+
+    const res = await request(app).get('/health');
+
+    expect(res.status).toBe(500);
+  });
+
+  test('/api/health mirrors /health (routed through the ALB)', async () => {
+    mongoose.connection.readyState = 1;
+
+    const res = await request(app).get('/api/health');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'ok', db: 'connected' });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// start() — listen + graceful shutdown on SIGTERM
+// ─────────────────────────────────────────────────────────────────────────────
+describe('start()', () => {
+  test('listens on PORT and exits cleanly on SIGTERM', async () => {
+    mongoose.connect.mockResolvedValue(undefined);
+    mongoose.connection.close = jest.fn().mockResolvedValue(undefined);
+    const exit = jest.spyOn(process, 'exit').mockImplementation(() => {});
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    process.env.PORT = '0';
+
+    const server = app.start();
+    await new Promise((resolve) => server.once('listening', resolve));
+    expect(server.address().port).toBeGreaterThan(0);
+    expect(mongoose.connect).toHaveBeenCalled();
+
+    process.emit('SIGTERM');
+    await new Promise((resolve) => server.once('close', resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(mongoose.connection.close).toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(0);
+
+    delete process.env.PORT;
+    exit.mockRestore();
+    log.mockRestore();
   });
 });
